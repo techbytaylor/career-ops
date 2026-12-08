@@ -24,10 +24,8 @@ export const MAX_RUNS = 100;
 export const MAX_ATTEMPTS = 3;
 // Mirrors MAX_LIMIT_PER_ATS in src/lib/explore.ts.
 const MAX_LIMIT_PER_ATS = 30000;
-// 60 minutes (Matt's fork; upstream 25): an uncapped four-ATS sweep of
-// ~27,800 boards outgrew 25 minutes in late 2026-11 (Workday alone ~11,900).
-export const SCAN_TIMEOUT_MS = 60 * 60 * 1_000;
-// The scanner stops itself this long before SCAN_TIMEOUT_MS (CAREER_OPS_SCAN_DEADLINE_MS),
+export const SCAN_TIMEOUT_MS = 25 * 60 * 1_000;
+// The scanner stops itself this long before the scan's time limit (CAREER_OPS_SCAN_DEADLINE_MS),
 // leaving time to save matches and the checkpoint before the hard kill, which on
 // Windows skips its SIGTERM handler entirely (Matt's fork).
 export const SCAN_STOP_GRACE_MS = 3 * 60 * 1_000;
@@ -328,7 +326,7 @@ function outageStoppedResult(startedAt, attempt, parsed) {
 
 /**
  * The scan's time limit: the job's own `scanTimeoutMinutes`, then
- * CAREER_OPS_SCHEDULED_SCAN_TIMEOUT_MINUTES, then 60 minutes (fork; upstream 25).
+ * CAREER_OPS_SCHEDULED_SCAN_TIMEOUT_MINUTES, then 25 minutes.
  */
 export function scanTimeoutMs(job, env = process.env) {
   for (const value of [job.scanTimeoutMinutes, env.CAREER_OPS_SCHEDULED_SCAN_TIMEOUT_MINUTES]) {

@@ -6,7 +6,6 @@ import { profileRef } from "@/lib/core/profile-path.mjs";
 import { getSession } from "@/lib/apply/session";
 import { resolveSessionCv } from "@/lib/apply/cv";
 import { applyCvSource } from "@/lib/apply/cv-source.mjs";
-import { saveApplicationAnswers } from "@/lib/apply/save-answers.mjs";
 import { buildAnswerPrompt } from "@/lib/apply/answer-prompt.mjs";
 import { blankUnknownDraft, readApplyProfile } from "@/lib/apply/blank-unknown.mjs";
 import { guardAiDirectedAnswers } from "@/lib/apply/ai-directed-field.mjs";
@@ -148,14 +147,6 @@ export async function POST(req: Request) {
       const count = Object.keys(answers).length;
       log(`Parsed ${count} answers${truncated ? " (RECOVERED from truncated output — some fields may be missing)" : ""}`);
       if (flagged.length) log(`Left ${flagged.length} AI-directed field(s) for you: ${flagged.join(", ")}`);
-      // Keep the draft on disk in the job folder; until now it lived only in
-      // the tab and this server's memory (Matt's fork).
-      try {
-        const saved = saveApplicationAnswers({ root: careerOpsRoot(), cvPath, title: s.title, url: s.url, stage: "prefill", fields: s.fields, answers });
-        log("path" in saved ? `Saved answers: ${saved.path}` : `Answers not saved: ${saved.skipped}`);
-      } catch (e) {
-        log(`Answers not saved: ${e instanceof Error ? e.message : String(e)}`);
-      }
       emit({ t: "done", answers, truncated, count });
       controller.close();
     },

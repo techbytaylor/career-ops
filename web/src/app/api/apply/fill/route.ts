@@ -7,7 +7,6 @@ import { careerOpsRoot } from "@/lib/career-ops";
 import type { ApplyField } from "@/lib/apply/extract";
 import type { ApplyIssue } from "@/lib/apply/issue";
 import { readJsonObject } from "@/lib/json-body";
-import { saveApplicationAnswers } from "@/lib/apply/save-answers.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,18 +63,9 @@ export async function POST(req: Request) {
     for (const gap of decision.gaps) {
       if (!issues.some((issue) => issue.message === gap.message)) issues.push(gap as ApplyIssue);
     }
-    // The reviewed answers replace the pre-fill draft in the job folder. A
-    // failed save never fails the fill.
-    let answersSaved: string | null = null;
-    try {
-      const saved = saveApplicationAnswers({ root: careerOpsRoot(), cvPath, title: session?.title, url: session?.url, stage: "filled", fields: session?.fields ?? fields, answers });
-      if ("path" in saved) answersSaved = saved.path;
-    } catch {
-      /* best effort */
-    }
     const handedOff = !!handoff && decision.handoff;
     if (handedOff) await handoffSession(sessionId).catch(() => {});
-    return Response.json({ ...result, issues, handedOff, cvAttached: !!cvPath, answersSaved });
+    return Response.json({ ...result, issues, handedOff, cvAttached: !!cvPath });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message.slice(0, 200) : "fill failed" }, { status: 500 });
   }
