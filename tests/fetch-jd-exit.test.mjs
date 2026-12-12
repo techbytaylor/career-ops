@@ -18,7 +18,7 @@ const POSTING = 'https://job-boards.greenhouse.io/fictional-employer/jobs/12345'
 
 const WORKDAY_POSTING = 'https://fictional.wd1.myworkdayjobs.com/External/job/Remote/Fixture-Engineer_R123';
 
-function runFetchJd(preloadBody, posting = POSTING) {
+function runFetchJd(preloadBody, extraArgs = [], posting = POSTING) {
   const dir = mkdtempSync(join(tmpdir(), 'fetch-jd-exit-'));
   try {
     const preload = join(dir, 'preload.mjs');
@@ -30,7 +30,7 @@ setHostResolver(async () => ['93.184.216.34']);
 const exit = process.exit;
 process.exit = (code) => { writeSync(2, 'process.exit called with ' + code + '\\n'); exit(99); };
 ${preloadBody}`);
-    return spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, join(ROOT, 'fetch-jd.mjs'), posting],
+    return spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, join(ROOT, 'fetch-jd.mjs'), posting, ...extraArgs],
       // Either variable set in the caller's shell makes the page fetch miss
       // before the stubbed status is read.
       { cwd: ROOT, encoding: 'utf8', timeout: 20000, env: { ...process.env, CAREER_OPS_NO_DNS_CACHE: '', NODE_USE_ENV_PROXY: '' } });
@@ -48,6 +48,16 @@ test('a posting page answering 404 exits 3 as closed, without calling process.ex
   const result = runFetchJd(`globalThis.fetch = async () => new Response('', { status: 404 });`);
   assert.equal(result.status, 3, describeSpawn(result));
   assert.equal(result.stdout, 'CLOSED_POSTING HTTP 404');
+  assert.equal(result.stderr, '');
+});
+
+test('--visible on a page with several postings exits 4 as ambiguous, so the caller reads no browser text', () => {
+  const ld = (title) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'JobPosting', title, description: '<p>' + 'You will design and run production services. '.repeat(30) + '</p>' })}</script>`;
+  const listing = `<html><head>${ld('Job One')}${ld('Job Two')}</head><body><main>Open roles</main></body></html>`;
+  const result = runFetchJd(`globalThis.fetch = async () => new Response(${JSON.stringify(listing)}, { status: 200, headers: { 'content-type': 'text/html' } });`,
+    ['--visible'], 'https://careers.example.com/job/1');
+  assert.equal(result.status, 4, describeSpawn(result));
+  assert.equal(result.stdout, 'AMBIGUOUS_POSTING');
   assert.equal(result.stderr, '');
 });
 
@@ -69,7 +79,7 @@ const workdayStub = (info) => `globalThis.fetch = async (u) => {
 };`;
 
 test('a live Workday posting prints its JD from the CXS API and exits 0', () => {
-  const result = runFetchJd(workdayStub({ title: 'Fixture Engineer', jobDescription: '<p>Runs fixture servers.</p>', location: 'Remote', jobReqId: 'R123', canApply: true }), WORKDAY_POSTING);
+  const result = runFetchJd(workdayStub({ title: 'Fixture Engineer', jobDescription: '<p>Runs fixture servers.</p>', location: 'Remote', jobReqId: 'R123', canApply: true }), [], WORKDAY_POSTING);
   assert.equal(result.status, 0, describeSpawn(result));
   assert.match(result.stdout, /^Fixture Engineer\n\n/);
   assert.match(result.stdout, /Req ID: R123/);
@@ -77,7 +87,7 @@ test('a live Workday posting prints its JD from the CXS API and exits 0', () => 
 });
 
 test('a Workday posting with canApply: false exits 3 as closed', () => {
-  const result = runFetchJd(workdayStub({ title: 'Fixture Engineer', jobDescription: '<p>Runs fixture servers.</p>', canApply: false }), WORKDAY_POSTING);
+  const result = runFetchJd(workdayStub({ title: 'Fixture Engineer', jobDescription: '<p>Runs fixture servers.</p>', canApply: false }), [], WORKDAY_POSTING);
   assert.equal(result.status, 3, describeSpawn(result));
   assert.equal(result.stdout, 'CLOSED_POSTING Workday canApply: false');
 });
