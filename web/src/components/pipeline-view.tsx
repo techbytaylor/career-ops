@@ -83,7 +83,7 @@ const NO_COMMUTE_FILTER = { max: null, remote: true, unknown: true } as const;
 export function PipelineView({
   applications,
   inbox,
-  inboxCount,
+  inboxCounts,
   inboxFitError = null,
   trackerShape = "rows",
   cvRows = [],
@@ -95,7 +95,8 @@ export function PipelineView({
 }: {
   applications: Application[];
   inbox: InboxJob[] | null;
-  inboxCount: number;
+  /** Pending inbox postings per work-location filter. */
+  inboxCounts: Record<(typeof WORK_LOCATION_FILTERS)[number], number>;
   inboxFitError?: string | null;
   trackerShape?: "missing" | "empty" | "malformed" | "rows";
   /** Tracker row numbers that have a tailored CV PDF on disk. */
@@ -165,6 +166,7 @@ export function PipelineView({
     () => (where === "all" ? visibleApplications : visibleApplications.filter((r) => r.workLocation === where)),
     [visibleApplications, where],
   );
+  const inboxCount = inboxCounts[where];
   const commuteOn = commute != null;
   const { max: maxCommute, remote: commuteRemote, unknown: commuteUnknown } = commuteOn ? commuteFilterFromParams(params) : NO_COMMUTE_FILTER;
 
@@ -195,6 +197,18 @@ export function PipelineView({
     [params, router, pathname, startNavigation],
   );
   const { q, setQ, setParams, cancelPendingSearch } = useListSearch(params, commitParams, qRef);
+  // Location is filtered here in the browser, so it skips the server render a
+  // router navigation would wait on. Next keeps useSearchParams in step with
+  // history.replaceState, so reload and Back still keep the choice.
+  const setWhere = useCallback(
+    (w: (typeof WORK_LOCATION_FILTERS)[number]) => {
+      const qs = queryWithLiveSearch(params.toString(), { where: w === "all" ? null : w }, qRef.current);
+      if (qs === params.toString()) return;
+      // null state: Next skips its sync for a state object it marked itself.
+      window.history.replaceState(null, "",`${pathname}${qs ? `?${qs}` : ""}`);
+    },
+    [params, pathname],
+  );
   // Typing stays local until the URL catches up, so include it when leaving.
   const liveListQuery = pipelineQuery(params.toString(), q);
   // The list entry has to carry that search too. Otherwise Back compares the
@@ -812,7 +826,7 @@ export function PipelineView({
               key={w}
               type="button"
               aria-pressed={where === w}
-              onClick={() => setParams({ where: w === "all" ? null : w })}
+              onClick={() => setWhere(w)}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors max-sm:min-h-[44px]",
                 where === w ? "bg-brand-soft text-brand-text" : "text-muted hover:text-foreground",

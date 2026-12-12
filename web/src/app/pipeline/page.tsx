@@ -7,7 +7,6 @@ import { reportNumberFromCell } from "@/lib/apply/cv-selection.mjs";
 import { pendingInbox } from "@/lib/inbox-pending.mjs";
 import { PipelineView } from "@/components/pipeline-view";
 import { pipelineTab } from "@/lib/pipeline-navigation.mjs";
-import { workLocationFilter } from "@/lib/work-location.mjs";
 import { scorePosting } from "@/lib/core/inbox-rank.mjs";
 import { applyInboxFit, loadFitTargets } from "@/lib/inbox-fit-profile.mjs";
 import { localDay } from "@/lib/home/awaiting.mjs";
@@ -17,16 +16,21 @@ export const dynamic = "force-dynamic"; // always read fresh local files
 
 // Tracker tabs show the inbox only as a count, so they get the count and not
 // the postings. The inbox is most of the page payload on a large pipeline.
-export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; where?: string | string[] }> }) {
-  const { tab, where } = await searchParams;
+export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+  const { tab } = await searchParams;
   const onInbox = pipelineTab(tab) === "INBOX";
   const summary = pipelineSummary();
   const reportUrlOf = reportUrlReader();
   const applications = await withPostingDates(await withAppliedDates(await withCloseDates(summary.applications)), linkedReportUrlOf);
   const { inbox } = summary;
   const pending = pendingInbox(inbox);
-  const loc = workLocationFilter(Array.isArray(where) ? where[0] : where);
-  const inboxCount = loc === "all" ? pending.length : pending.filter((j) => j.workLocation === loc).length;
+  // The page filters by location in the browser, so a location switch never
+  // waits on this render; it gets the inbox count for each location up front.
+  const inboxCounts = {
+    all: pending.length,
+    remote: pending.filter((j) => j.workLocation === "remote").length,
+    local: pending.filter((j) => j.workLocation === "local").length,
+  };
   const fitted = onInbox ? withInboxFit(pending) : null;
   const trackerShape = readTrackerShape();
   // Tracker row numbers whose tailored CV is indexed (data/pdf-index.tsv) AND on
@@ -81,7 +85,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         applications={applications}
         inboxAges={inboxAges}
         inbox={fitted ? fitted.jobs : null}
-        inboxCount={inboxCount}
+        inboxCounts={inboxCounts}
         inboxFitError={fitted?.error ?? null}
         trackerShape={trackerShape}
         cvRows={cvRows}
